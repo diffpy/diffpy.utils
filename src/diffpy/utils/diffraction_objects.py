@@ -102,7 +102,7 @@ class DiffractionObject:
         wavelength=None,
         scat_quantity="",
         name="",
-        metadata={},
+        metadata=None,
     ):
         """Initialize a DiffractionObject instance.
 
@@ -121,8 +121,9 @@ class DiffractionObject:
             The type of scattering experiment (e.g., "x-ray", "neutron").
         name : str, ``optional``, default is an empty string "".
             The name or label for the scattering data.
-        metadata : dict, optional, default is an empty dictionary {}
+        metadata : dict, optional
             The additional metadata associated with the diffraction object.
+            If omitted or None, a new empty dictionary is used.
 
         Examples
         --------
@@ -150,6 +151,8 @@ class DiffractionObject:
         >>> print(do.metadata)
         """
 
+        if metadata is None:
+            metadata = {}
         self._uuid = uuid.uuid4()
         self._input_data(
             xarray, yarray, xtype, wavelength, scat_quantity, name, metadata

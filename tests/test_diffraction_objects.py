@@ -11,6 +11,30 @@ from freezegun import freeze_time
 from diffpy.utils.diffraction_objects import XQUANTITIES, DiffractionObject
 
 
+def test_default_metadata_is_not_shared():
+    args = (np.array([1.0, 2.0]), np.array([10.0, 20.0]), "q")
+    first = DiffractionObject(*args, wavelength=1.54)
+    second = DiffractionObject(*args, wavelength=1.54)
+
+    first.metadata["sample"] = "first"
+
+    assert second.metadata == {}
+    assert DiffractionObject(*args, wavelength=1.54).metadata == {}
+
+
+def test_explicit_metadata_is_retained():
+    metadata = {}
+    do = DiffractionObject(
+        np.array([1.0, 2.0]),
+        np.array([10.0, 20.0]),
+        "q",
+        wavelength=1.54,
+        metadata=metadata,
+    )
+
+    assert do.metadata is metadata
+
+
 @pytest.mark.parametrize(
     "do_args_1, do_args_2, expected_equality, wavelength_warning_expected",
     [
