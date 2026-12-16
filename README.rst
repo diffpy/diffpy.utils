@@ -15,8 +15,8 @@
 .. |Black| image:: https://img.shields.io/badge/code_style-black-black
         :target: https://github.com/psf/black
 
-.. |CI| image:: https://github.com/diffpy/diffpy.utils/actions/workflows/matrix-and-codecov-on-merge-to-main.yml/badge.svg
-        :target: https://github.com/diffpy/diffpy.utils/actions/workflows/matrix-and-codecov-on-merge-to-main.yml
+.. |CI| image:: https://github.com/diffpy/diffpy.utils/actions/workflows/matrix-and-codecov.yml/badge.svg
+        :target: https://github.com/diffpy/diffpy.utils/actions/workflows/matrix-and-codecov.yml
 
 .. |Codecov| image:: https://codecov.io/gh/diffpy/diffpy.utils/branch/main/graph/badge.svg
         :target: https://codecov.io/gh/diffpy/diffpy.utils
@@ -38,35 +38,16 @@
 
 Shared utilities for diffpy packages.
 
-General utilities for analyzing diffraction data
+* LONGER DESCRIPTION HERE
 
-The diffpy.utils package provides a number of functions and classes designed to help
-researchers analyze their diffraction data.  It also includes some functionality for
-carrying out PDF analysis.  Examples are parsers for reading common format diffraction
-data files, ``DiffractionObjects`` that allow you to do algebra on diffraction patterns,
-tools for better capture and propagation of metadata,
-diffraction-friendly interpolation routines, as well as some other tools used across
-diffpy libraries.
-
+For more information about the diffpy.utils library, please consult our `online documentation <https://diffpy.github.io/diffpy.utils>`_.
 
 Citation
 --------
 
-If you use this program for a scientific research that leads
-to publication, we ask that you acknowledge use of the program
-by citing the following paper in your publication:
+If you use diffpy.utils in a scientific publication, we would like you to cite this package as
 
-   P. Juhás, C. L. Farrow, X. Yang, K. R. Knox and S. J. L. Billinge,
-   `Complex modeling: a strategy and software program for combining
-   multiple information sources to solve ill posed structure and
-   nanostructure inverse problems
-   <http://dx.doi.org/10.1107/S2053273315014473>`__,
-   *Acta Crystallogr. A* **71**, 562-568 (2015).
-
-Documentation
--------------
-
-Documentation may be found at, https://diffpy.github.io/diffpy.utils
+        diffpy.utils Package, https://github.com/diffpy/diffpy.utils
 
 Installation
 ------------
@@ -85,10 +66,6 @@ The following creates and activates a new environment named ``diffpy.utils_env``
         conda create -n diffpy.utils_env diffpy.utils
         conda activate diffpy.utils_env
 
-To confirm that the installation was successful, type ::
-
-        python -c "import diffpy.utils; print(diffpy.utils.__version__)"
-
 The output should print the latest version displayed on the badges above.
 
 If the above does not work, you can use ``pip`` to download and install the latest release from
@@ -103,6 +80,19 @@ and run the following ::
 
         pip install .
 
+This package also provides command-line utilities. To check the software has been installed correctly, type ::
+
+        diffpy.utils --version
+
+You can also type the following command to verify the installation. ::
+
+        python -c "import diffpy.utils; print(diffpy.utils.__version__)"
+
+
+To view the basic usage and available commands, type ::
+
+        diffpy.utils -h
+
 Getting Started
 ---------------
 
@@ -111,9 +101,7 @@ You may consult our `online documentation <https://diffpy.github.io/diffpy.utils
 Support and Contribute
 ----------------------
 
-`Diffpy user group <https://groups.google.com/g/diffpy-users>`_ is the discussion forum for general questions and discussions about the use of diffpy.utils. Please join the diffpy.utils users community by joining the Google group. The diffpy.utils project welcomes your expertise and enthusiasm!
-
-If you see a bug or want to request a feature, please `report it as an issue <https://github.com/diffpy/diffpy.utils/issues>`_ and/or `submit a fix as a PR <https://github.com/diffpy/diffpy.utils/pulls>`_. You can also post it to the `Diffpy user group <https://groups.google.com/g/diffpy-users>`_.
+If you see a bug or want to request a feature, please `report it as an issue <https://github.com/diffpy/diffpy.utils/issues>`_ and/or `submit a fix as a PR <https://github.com/diffpy/diffpy.utils/pulls>`_.
 
 Feel free to fork the project and contribute. To install diffpy.utils
 in a development mode, with its sources being directly used by Python
@@ -141,7 +129,7 @@ Before contributing, please read our `Code of Conduct <https://github.com/diffpy
 Contact
 -------
 
-For more information on diffpy.utils please visit the project `web-page <https://diffpy.github.io/>`_ or email Simon Billinge at sb2896@columbia.edu.
+For more information on diffpy.utils please visit the project `web-page <https://diffpy.github.io/>`_ or contact the maintainers ``Simon Billinge(sbillinge@ucsb.edu)``.
 
 Acknowledgements
 ----------------
