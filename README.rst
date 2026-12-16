@@ -38,16 +38,31 @@
 
 Shared utilities for diffpy packages.
 
-* LONGER DESCRIPTION HERE
+General utilities for analyzing diffraction data
+
+The diffpy.utils package provides a number of functions and classes designed to help
+researchers analyze their diffraction data.  It also includes some functionality for
+carrying out PDF analysis.  Examples are parsers for reading common format diffraction
+data files, ``DiffractionObjects`` that allow you to do algebra on diffraction patterns,
+tools for better capture and propagation of metadata,
+diffraction-friendly interpolation routines, as well as some other tools used across
+diffpy libraries.
 
 For more information about the diffpy.utils library, please consult our `online documentation <https://diffpy.github.io/diffpy.utils>`_.
 
 Citation
 --------
 
-If you use diffpy.utils in a scientific publication, we would like you to cite this package as
+If you use this program for a scientific research that leads
+to publication, we ask that you acknowledge use of the program
+by citing the following paper in your publication:
 
-        diffpy.utils Package, https://github.com/diffpy/diffpy.utils
+   P. Juhás, C. L. Farrow, X. Yang, K. R. Knox and S. J. L. Billinge,
+   `Complex modeling: a strategy and software program for combining
+   multiple information sources to solve ill posed structure and
+   nanostructure inverse problems
+   <http://dx.doi.org/10.1107/S2053273315014473>`__,
+   *Acta Crystallogr. A* **71**, 562-568 (2015).
 
 Installation
 ------------

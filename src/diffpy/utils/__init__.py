@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 ##############################################################################
 #
-# (c) 2026 The Trustees of Columbia University in the City of New York.
+# (c) 2025 The Trustees of Columbia University in the City of New York.
+# (c) 2026 The developers of the diffpy.utils.
 # All rights reserved.
 #
 # File coded by: Timur Davis, Chris Farrow, Pavol Juhas,

@@ -1,7 +1,7 @@
 Authors
 =======
 
-Simon Billinge(sbillinge@ucsb.edu)
+Billinge Group and community contributors.
 
 Maintainers
 -----------
