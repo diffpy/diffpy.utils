@@ -1,9 +1,9 @@
 {
   "_skpkg_schema_version": "0.0.1",
-  "authors": "Simon Billinge \u003csbillinge@ucsb.edu\u003e",
-  "maintainers": "Simon Billinge \u003csbillinge@ucsb.edu\u003e",
+  "authors": "Simon Billinge, sbillinge@ucsb.edu",
+  "maintainers": "Simon Billinge, sbillinge@ucsb.edu",
   "authorized_maintainer_github_username": "sbillinge",
-  "security_contact": "Simon Billinge \u003csbillinge@ucsb.edu\u003e",
+  "security_contact": "Simon Billinge, sbillinge@ucsb.edu",
   "contributors": "Timur Davis, Chris Farrow, Pavol Juhas",
   "project_name": "diffpy.utils",
   "license_holders": "The Trustees of Columbia University in the City of New York",
