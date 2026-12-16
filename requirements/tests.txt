@@ -7,3 +7,4 @@ pytest-mock
 pytest-cov
 freezegun
 DeepDiff
+scikit-package

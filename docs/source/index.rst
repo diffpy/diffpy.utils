@@ -19,15 +19,7 @@ diffpy libraries.
 
 Click :ref:`here<Utilities>` for a full list of utilities offered by diffpy.utils.
 
-========
-Examples
-========
-Illustrations of when and how one would use various diffpy.utils functions.
-
-* :ref:`Manipulate and do algebra on diffraction data<Diffraction Objects Example>`
-* :ref:`File Data Extraction<Parsers Example>`
-* :ref:`Resampling and Data Reconstruction<Resample Example>`
-* :ref:`Load and Manage User and Package Information<Tools Example>`
+To get started, please visit the :ref:`Getting started <getting-started>` page.
 
 =======
 Authors

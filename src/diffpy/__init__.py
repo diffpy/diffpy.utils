@@ -3,8 +3,7 @@
 #
 # diffpy            by DANSE Diffraction group
 #                   Simon J. L. Billinge
-#                   (c) 2010 The Trustees of Columbia University
-#                   in the City of New York.  All rights reserved.
+# (c) 2010 The Trustees of Columbia University in the City of New York.
 # (c) 2024 The Trustees of Columbia University in the City of New York.
 # All rights reserved.
 #

@@ -1,5 +1,5 @@
 sphinx
 sphinx_rtd_theme
-doctr
-m2r
 sphinx-copybutton
+doctr
+m2r2

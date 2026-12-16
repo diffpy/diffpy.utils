@@ -3,8 +3,15 @@ Authors
 
 Billinge Group and community contributors.
 
+Maintainers
+-----------
+
+Simon Billinge(sbillinge@ucsb.edu)
+
 Contributors
 ------------
+
+Timur Davis, Chris Farrow, Pavol Juhas, and contributors to the project
 
 For a list of contributors, visit
 https://github.com/diffpy/diffpy.utils/graphs/contributors
