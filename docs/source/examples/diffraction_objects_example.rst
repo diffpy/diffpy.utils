@@ -59,8 +59,7 @@ and to plot the same data vs. two-theta type
 
     plt.plot(my_do.on_tth()[0], my_do.on_tth()[1])
 
-These `on_q()`, `on_tth()`, etc., methods return a list with the x-array as the first element
-and the intensity array as the second element.
+These methods return the x-axis values and the corresponding intensities.
 
 We can also accomplish the same thing by passing the xtype as a string to the ``on_xtype()`` method,
 i.e.,
@@ -73,39 +72,37 @@ i.e.,
     plt.plot(data_on_d[0], data_on_d[1])
 
 This makes it very easy to compare a diffraction pattern that was measured or calculated
-on one ``xtype`` with one that was measured or calculated on another.  E.g., suppose that you
-have a calculated powder pattern from a CIF file that was calculated on a d-spacing grid using
-some software package, which you could find in the example data folder called `CeO2_dspacing.xy` and
-you want to know if a diffraction pattern you have measured on a Q-grid, where the example data is also
-in the example data folder called `CeO2_mean_q.chi`, is the same material.
-You could simply load them both as diffraction objects and plot them together on the same grid.
-Here the `xcalc` is the first column in the `CeO2_dspacing.xy` and `ycalc` is the second column in the same
-file. Similarly, `xmeas` corresponds to the first column in the `CeO2_mean_q.chi` and `ymeas` is the second column in
-the same file.
+on one ``xtype`` with one that was measured or calculated on another. Download the
+:download:`calculated ceria pattern <example_data/CeO2_dspacing.xy>` (d-spacing and intensity)
+and the :download:`measured ceria pattern <example_data/CeO2_mean_q.chi>` (Q and intensity)
+into your working directory. Read both files and plot the patterns against Q:
 
 .. code-block:: python
 
+    xcalc, ycalc = np.loadtxt("CeO2_dspacing.xy", unpack=True)
+    xmeas, ymeas = np.loadtxt("CeO2_mean_q.chi", unpack=True)
     calculated = DiffractionObject(xcalc, ycalc, "d")
-    measured = DiffractionObject(xmeas,
-    ymeas, "q", wavelength=0.1)
-    plt.plot(calculated.on_q()[0], calculated.on_q()[1])
-    plt.plot(measured.on_q()[0], measured.on_q()[1])
+    measured = DiffractionObject(xmeas, ymeas, "q", wavelength=0.1)
+    fig, ax = plt.subplots()
+    ax.plot(*calculated.on_q(), label="Calculated")
+    ax.plot(*measured.on_q(), label="Measured")
+    ax.set(xlabel="Q (Å⁻¹)", ylabel="Intensity (arbitrary units)")
+    ax.legend()
     plt.show()
 
-Now, let's say that these two diffraction patterns were on very different scales.  The measured one
-has a peak intensity of 10,000, but the calculated one only goes to 1.
-With diffraction objects this is easy to handle.  We choose a point on the x-axis where
-we want to scale the two together and we use the ``scale_to()`` method,
-
-Continuing the example above, if we wanted to scale the two patterns together at a position
-Q=5.5 inverse angstroms, where for the sake of argument we assume the
-calculated curve has a strong peak,
-we would replace the code above with
+The intensities are on different scales. Both patterns have a peak near
+Q = 2.015 inverse angstroms. Use ``scale_to()`` to match the measured intensity
+to the calculated intensity at the nearest sample in each pattern:
 
 .. code-block:: python
 
-    plt.plot(calculated.on_q()[0], calculated.on_q()[1])
-    plt.plot(measured.scale_to(calculated, q=5.5).on_q()[0], measured.scale_to(calculated, q=5.5).on_q()[1])
+    q_peak = 2.015
+    scaled_measured = measured.scale_to(calculated, q=q_peak)
+    fig, ax = plt.subplots()
+    ax.plot(*calculated.on_q(), label="Calculated")
+    ax.plot(*scaled_measured.on_q(), label="Scaled measurement")
+    ax.set(xlabel="Q (Å⁻¹)", ylabel="Intensity (arbitrary units)")
+    ax.legend()
     plt.show()
 
 The ``scale_to()`` method returns a new ``DiffractionObject`` which we can assign to a new
@@ -122,14 +119,14 @@ based on the closest x-value in both objects. For example:
 
 .. code-block:: python
 
-    scaled_measured = measured.scale_to(calculated, q=5.5)
+    scaled_measured = measured.scale_to(calculated, q=q_peak)
 
 For convenience, you can also apply an offset to the scaled new diffraction object with the optional
 ``offset`` argument, for example,
 
 .. code-block:: python
 
-    scaled_and_offset_measured = measured.scale_to(calculated, q=5.5, offset=0.5)
+    scaled_and_offset_measured = measured.scale_to(calculated, q=q_peak, offset=0.5)
 
 DiffractionObject convenience functions
 ---------------------------------------
@@ -145,8 +142,7 @@ DiffractionObject convenience functions
 
 .. code-block:: python
 
-    diff_object2 = diff_object1.copy()
-    diff_object2 == diff_object1
+    copy_of_calculated == calculated
 
 will return ``True``.
 
@@ -156,59 +152,58 @@ which will modify the intensity values (``yarrays``) without affecting other pro
 
 .. code-block:: python
 
-    increased_intensity = diff_object1 + 5      # Increases the intensities by 5
-    decreased_intensity = diff_object1 - 1      # Decreases the intensities by 1
-    doubled_object = 2 * diff_object1           # Double the intensities
-    reduced_intensity = diff_object1 / 2        # Halves the intensities
+    increased_intensity = my_do + 5      # Increases the intensities by 5
+    decreased_intensity = my_do - 1      # Decreases the intensities by 1
+    doubled_object = 2 * my_do           # Double the intensities
+    reduced_intensity = my_do / 2        # Halves the intensities
 
 You can also do binary operations between two diffraction objects, as long as they are on the same ``q/tth/d-array``.
 The operation will apply to the intensity values, while other properties
 (such as ``xarrays``, ``xtype``, and ``metadata``) will be inherited
-from the left-hand side diffraction object (``diff_object1``).
+from the left-hand side diffraction object (``my_do``).
 For example:
 
 .. code-block:: python
 
-    sum_object = diff_object1 + diff_object2            # Sum the intensities
-    subtract_scaled = diff_object1 - 5 * diff_object2   # Subtract 5 * obj2 from obj 1
-    multiplied_object = diff_object1 * diff_object2     # Multiply the intensities
-    divided_object = diff_object1 / diff_object2        # Divide the intensities
+    copy_of_my_do = my_do.copy()
+    sum_object = my_do + copy_of_my_do            # Sum the intensities
+    subtract_scaled = my_do - 5 * copy_of_my_do   # Subtract five times the copy
+    multiplied_object = my_do * copy_of_my_do     # Multiply the intensities
+    divided_object = my_do / copy_of_my_do        # Divide the intensities
 
 You cannot perform operations between diffraction objects and incompatible types.
 For example, attempting to add a diffraction object and a string will raise an error:
 
 .. code-block:: python
 
-    diff_object1 + "string_value"       # This will raise an error
+    my_do + "string_value"       # This will raise an error
 
 4. get the value of the DiffractionObject at a given point in one of the xarrays
 
 .. code-block:: python
 
-    tth_ninety_index = diff_object1.get_array_index(xvalue=90, xtype="tth")
-    intensity_at_ninety = diff_object1.on_tth()[1][tth_ninety_index]
+    angle_index = my_do.get_array_index(xvalue=3.5, xtype="tth")
+    intensity_near_angle = my_do.on_tth()[1][angle_index]
 
 If you do not specify an ``xtype``, it will default to the ``xtype`` used when creating the ``DiffractionObject``.
-For example, if you have created a ``DiffractionObject`` called ``do`` with ``xtype="q"``,
+For example, if you have created a ``DiffractionObject`` such as ``my_do`` with ``xtype="q"``,
 you can find its closest index for ``q=0.25`` by typing either of the following:
 
 .. code-block:: python
 
-    print(do._input_xtype)     # remind ourselves which array was input.  prints "q" in this case.
-    index = do.get_array_index(xvalue=0.25) # no xtype passed, defaults to do._input_xtype, or in this example, q
-    index = do.get_array_index(xvalue=0.25, xtype="q") # explicitly choose an xtype to specify a value
+    index = my_do.get_array_index(xvalue=0.25) # no xtype passed, defaults to the input Q axis
+    index = my_do.get_array_index(xvalue=0.25, xtype="q") # explicitly choose an xtype to specify a value
 
 5. The ``dump`` function saves the diffraction data and relevant information to an xy format file with headers
-(widely used chi format used, for example, by Fit2D and diffpy.  These files can be read by ``LoadData()``
+(widely used chi format used, for example, by Fit2D and diffpy.  These files can be read by ``load_data()``
 in ``diffpy.utils.parsers``).
 
 You can choose which of the data axes (``q``, ``tth``, or ``d``) to export, with ``q`` as the default.
 
 .. code-block:: python
 
-    # Assume you have created a Diffraction Object do
     file = "diffraction_data.chi"
-    do.dump(file, xtype="q")
+    my_do.dump(file, xtype="q")
 
 In the saved file ``diffraction_data.chi``,
 relevant metadata are also written in the header (``username``, ``name``, ``scattering quantity``, ``metadata``, etc.).
