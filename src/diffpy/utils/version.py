@@ -2,12 +2,13 @@
 ##############################################################################
 #
 # (c) 2025 The Trustees of Columbia University in the City of New York.
+# (c) 2026 The developers of diffpy.utils.
 # All rights reserved.
 #
 # File coded by: Simon Billinge, Billinge Group members.
 #
 # See GitHub contributions for a more detailed list of contributors.
-# https://github.com/diffpy/diffpy.utils/graphs/contributors
+# https://github.com/diffpy/diffpy.utils/graphs/contributors  # noqa: E501
 #
 # See LICENSE.rst for license information.
 #
