@@ -4,7 +4,7 @@
   "maintainers": "Simon Billinge, sbillinge@ucsb.edu",
   "authorized_maintainer_github_username": "sbillinge",
   "security_contact": "Simon Billinge, sbillinge@ucsb.edu",
-  "contributors": "Timur Davis, Chris Farrow, Pavol Juhas, and contributors to the diffpy.utils project",
+  "contributors": "Pavol Juhas, Simon Billinge, Chris Farrow, Timur Davis, and contributors to the diffpy.utils project",
   "project_name": "diffpy.utils",
   "license_holders": "The developers of diffpy.utils",
   "github_username_or_orgname": "diffpy",
