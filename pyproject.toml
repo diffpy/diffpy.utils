@@ -15,8 +15,7 @@ description = "General utilities for analyzing diffraction data"
 keywords = ['text data parsers', 'wx grid', 'diffraction objects']
 readme = "README.rst"
 requires-python = ">=3.13, <3.16"
-license = "BSD-3-Clause"
-license-files = ["LICENSE.rst"]
+license-files = ["LICENSE.rst", "LICENSE_DANSE.txt"]
 classifiers = [
         'Development Status :: 5 - Production/Stable',
         'Environment :: Console',
