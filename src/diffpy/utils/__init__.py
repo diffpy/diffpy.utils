@@ -2,6 +2,7 @@
 ##############################################################################
 #
 # (c) 2025 The Trustees of Columbia University in the City of New York.
+# (c) 2026 The developers of diffpy.utils.
 # All rights reserved.
 #
 # File coded by: Simon Billinge, Billinge Group members.
@@ -12,10 +13,10 @@
 # See LICENSE.rst for license information.
 #
 ##############################################################################
-"""Shared utilities for diffpy packages."""
+"""General utilities for analyzing diffraction data."""
 
 # package version
-from diffpy.utils.version import __version__
+from diffpy.utils.version import __version__  # noqa
 
 # silence the pyflakes syntax checker
 assert __version__ or True
