@@ -1,12 +1,15 @@
 Authors
 =======
 
-Billinge Group and community contributors.
+Simon Billinge (sbillinge@ucsb.edu)
+Chris Farrow
+Pavol Juhas
+
 
 Maintainers
 -----------
 
-Simon Billinge(sbillinge@ucsb.edu)
+Simon Billinge (sbillinge@ucsb.edu)
 
 Contributors
 ------------

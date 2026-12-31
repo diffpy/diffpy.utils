@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 ##############################################################################
 #
-# (c) 2025 The Trustees of Columbia University in the City of New York.
-# (c) 2026 The developers of diffpy.utils.
+# (c) 2010-2026 The developers of diffpy.utils.
 # All rights reserved.
 #
-# File coded by: Simon Billinge, Billinge Group members.
+# File coded by: Pavol Juhas, Simon Billinge, Chris Farrow, Timur Davis,
+# and contributors to the diffpy.utils project.
 #
 # See GitHub contributions for a more detailed list of contributors.
 # https://github.com/diffpy/diffpy.utils/graphs/contributors

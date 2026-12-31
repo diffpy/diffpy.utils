@@ -67,7 +67,7 @@ master_doc = "index"
 # General information about the project.
 project = "diffpy.utils"
 ab_authors, copyright = (
-    "Timur Davis, Chris Farrow, Pavol Juhas, and contributors to the diffpy.utils project",
+    "Pavol Juhas, Simon Billinge, Chris Farrow, Timur Davis, and contributors to the diffpy.utils project",
     "%Y, The developers of diffpy.utils",
 )
 
