@@ -1,12 +1,7 @@
 #!/usr/bin/env python
 ##############################################################################
 #
-# diffpy            by DANSE Diffraction group
-#                   Simon J. L. Billinge
-#                   (c) 2010 The Trustees of Columbia University
-#                   in the City of New York.  All rights reserved.
-# (c) 2024 The Trustees of Columbia University in the City of New York.
-# (c) 2026 The developers of diffpy.utils.
+# (c) 2010-2026 The developers of diffpy.utils.
 # All rights reserved.
 #
 # File coded by: Billinge Group members and community contributors.
