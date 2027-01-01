@@ -1,6 +1,5 @@
 import datetime
 import uuid
-import warnings
 from copy import deepcopy
 
 import numpy as np
@@ -290,7 +289,24 @@ class DiffractionObject:
             subtracted_do._all_arrays[:, 0] -= other.all_arrays[:, 0]
         return subtracted_do
 
-    __rsub__ = __sub__
+    def __rsub__(self, other):
+        """Subtract the yarray of this DiffractionObject from a scalar
+        value.
+
+        This method is called when the scalar is on the left-hand side of
+        the operator. For details on parameters, returns, and exceptions,
+        refer to the documentation for `__add__`.
+
+        Examples
+        --------
+        Subtract the yarray of a DiffractionObject instance from a scalar
+        value:
+        >>> new_do = 10.1 - my_do
+        """
+        self._check_operation_compatibility(other)
+        subtracted_do = deepcopy(self)
+        subtracted_do._all_arrays[:, 0] = other - self.all_arrays[:, 0]
+        return subtracted_do
 
     def __mul__(self, other):
         """Multiply a scalar value or another DiffractionObject with the
@@ -344,7 +360,22 @@ class DiffractionObject:
             divided_do._all_arrays[:, 0] /= other.all_arrays[:, 0]
         return divided_do
 
-    __rtruediv__ = __truediv__
+    def __rtruediv__(self, other):
+        """Divide a scalar value by the yarray of this DiffractionObject.
+
+        This method is called when the scalar is on the left-hand side of
+        the operator. For details on parameters, returns, and exceptions,
+        refer to the documentation for `__add__`.
+
+        Examples
+        --------
+        Divide a scalar value by the yarray of a DiffractionObject instance:
+        >>> new_do = 2.0 / my_do
+        """
+        self._check_operation_compatibility(other)
+        divided_do = deepcopy(self)
+        divided_do._all_arrays[:, 0] = other / self.all_arrays[:, 0]
+        return divided_do
 
     def _check_operation_compatibility(self, other):
         if not isinstance(other, (DiffractionObject, int, float)):
@@ -616,6 +647,11 @@ class DiffractionObject:
             The type of quantity for the independent variable chosen from
             ``{*XQUANTITIES, }``
 
+        Raises
+        ------
+        ValueError
+            Raised when the specified xtype is not among ``{*XQUANTITIES, }``
+
         Examples
         --------
         To save a diffraction object to a file named "diffraction_data.chi"
@@ -646,7 +682,7 @@ class DiffractionObject:
         elif xtype in DQUANTITIES:
             data_to_save = np.column_stack((self.on_d()[0], self.on_d()[1]))
         else:
-            warnings.warn(_xtype_wmsg(xtype))
+            raise ValueError(_xtype_wmsg(xtype))
         self.metadata.update(
             get_package_info("diffpy.utils", metadata=self.metadata)
         )

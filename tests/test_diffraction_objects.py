@@ -555,6 +555,21 @@ def test_dump(tmp_path, mocker):
     assert actual == expected
 
 
+def test_dump_invalid_xtype(tmp_path, do_minimal_tth):
+    # An xtype that is not q, tth or d, expect a ValueError that lists the
+    # allowed xtypes and no file to be written
+    file = tmp_path / "testfile"
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "I don't know how to handle the xtype, 'invalid'. "
+            f"Please rerun specifying an xtype from {*XQUANTITIES, }"
+        ),
+    ):
+        do_minimal_tth.dump(file, xtype="invalid")
+    assert not file.exists()
+
+
 @pytest.mark.parametrize(
     (
         "do_init_args, expected_do_dict, "
@@ -828,10 +843,12 @@ def test_copy_object(do_minimal):
 
 
 @pytest.mark.parametrize(
-    "operation, starting_yarray, scalar_value, expected_yarray",
+    "operation, starting_yarray, scalar_value, expected_yarray, "
+    "expected_reflected_yarray",
     [
         # Test scalar addition, subtraction, multiplication, and division to
-        # y-values by adding a scalar value
+        # y-values with the scalar on the right (do - 1) and, reflected, on
+        # the left (1 - do)
         # C1: Test scalar addition to y-values (intensity), expect no change
         # to x-values (q, tth, d)
         (  # 1. Add 5
@@ -839,26 +856,31 @@ def test_copy_object(do_minimal):
             np.array([1.0, 2.0]),
             5,
             np.array([6.0, 7.0]),
+            np.array([6.0, 7.0]),
         ),
         (  # 2. Add 5.1
             "add",
             np.array([1.0, 2.0]),
             5.1,
             np.array([6.1, 7.1]),
+            np.array([6.1, 7.1]),
         ),
         # C2: Test scalar subtraction to y-values (intensity), expect no
-        # change to x-values (q, tth, d)
+        # change to x-values (q, tth, d) and the reflected result to be the
+        # scalar minus the y-values
         (  # 1. Subtract 1
             "sub",
             np.array([1.0, 2.0]),
             1,
             np.array([0.0, 1.0]),
+            np.array([0.0, -1.0]),
         ),
         (  # 2. Subtract 0.5
             "sub",
             np.array([1.0, 2.0]),
             0.5,
             np.array([0.5, 1.5]),
+            np.array([-0.5, -1.5]),
         ),
         # C3: Test scalar multiplication to y-values (intensity), expect no
         # change to x-values (q, tth, d)
@@ -867,31 +889,41 @@ def test_copy_object(do_minimal):
             np.array([1.0, 2.0]),
             2,
             np.array([2.0, 4.0]),
+            np.array([2.0, 4.0]),
         ),
         (  # 2. Multiply by 2.5
             "mul",
             np.array([1.0, 2.0]),
             2.5,
             np.array([2.5, 5.0]),
+            np.array([2.5, 5.0]),
         ),
         # C4: Test scalar division to y-values (intensity), expect no change
-        # to x-values (q, tth, d)
+        # to x-values (q, tth, d) and the reflected result to be the scalar
+        # divided by the y-values
         (  # 1. Divide by 2
             "div",
             np.array([1.0, 2.0]),
             2,
             np.array([0.5, 1.0]),
+            np.array([2.0, 1.0]),
         ),
         (  # 2. Divide by 2.5
             "div",
             np.array([1.0, 2.0]),
             2.5,
             np.array([0.4, 0.8]),
+            np.array([2.5, 1.25]),
         ),
     ],
 )
 def test_scalar_operations(
-    operation, starting_yarray, scalar_value, expected_yarray, do_minimal_tth
+    operation,
+    starting_yarray,
+    scalar_value,
+    expected_yarray,
+    expected_reflected_yarray,
+    do_minimal_tth,
 ):
     do = do_minimal_tth
     expected_xarray_constant = np.array(
@@ -912,7 +944,7 @@ def test_scalar_operations(
         do_right_op = do / scalar_value
         do_left_op = scalar_value / do
     assert np.allclose(do_right_op.all_arrays[:, 0], expected_yarray)
-    assert np.allclose(do_left_op.all_arrays[:, 0], expected_yarray)
+    assert np.allclose(do_left_op.all_arrays[:, 0], expected_reflected_yarray)
     # Ensure x-values are unchanged
     assert np.allclose(
         do_right_op.all_arrays[:, [1, 2, 3]], expected_xarray_constant
