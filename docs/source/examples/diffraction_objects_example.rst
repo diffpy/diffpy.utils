@@ -161,6 +161,14 @@ which will modify the intensity values (``yarrays``) without affecting other pro
     doubled_object = 2 * diff_object1           # Double the intensities
     reduced_intensity = diff_object1 / 2        # Halves the intensities
 
+The scalar can also be on the left-hand side.
+For subtraction and division the order matters:
+
+.. code-block:: python
+
+    inverted_intensity = 10 - diff_object1      # Subtracts the intensities from 10
+    reciprocal_intensity = 1 / diff_object1     # Divides 1 by the intensities
+
 You can also do binary operations between two diffraction objects, as long as they are on the same ``q/tth/d-array``.
 The operation will apply to the intensity values, while other properties
 (such as ``xarrays``, ``xtype``, and ``metadata``) will be inherited
@@ -209,6 +217,9 @@ You can choose which of the data axes (``q``, ``tth``, or ``d``) to export, with
     # Assume you have created a Diffraction Object do
     file = "diffraction_data.chi"
     do.dump(file, xtype="q")
+
+If the ``xtype`` is not one of the allowed values, ``dump`` raises a ``ValueError``
+that lists the allowed values, and no file is written.
 
 In the saved file ``diffraction_data.chi``,
 relevant metadata are also written in the header (``username``, ``name``, ``scattering quantity``, ``metadata``, etc.).
