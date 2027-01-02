@@ -1,9 +1,13 @@
 import datetime
 import uuid
+from ast import literal_eval
 from copy import deepcopy
+from numbers import Real
+from pathlib import Path
 
 import numpy as np
 
+from diffpy.utils.parsers import load_data
 from diffpy.utils.tools import get_package_info
 from diffpy.utils.transforms import (
     d_to_q,
@@ -13,6 +17,7 @@ from diffpy.utils.transforms import (
     tth_to_d,
     tth_to_q,
 )
+from diffpy.utils.validators import is_number
 
 QQUANTITIES = ["q"]
 ANGLEQUANTITIES = ["angle", "tth", "twotheta", "2theta"]
@@ -58,6 +63,44 @@ def _setter_wmsg(attribute):
     )
 
 
+def _parse_metadata_value(key, text):
+    """Restore the timestamp and literal values written by dump()."""
+    try:
+        if key == "creation_time":
+            value = datetime.datetime.fromisoformat(text)
+        else:
+            value = literal_eval(text)
+    except (SyntaxError, TypeError, ValueError):
+        value = text
+    return value
+
+
+def _load_header(filepath):
+    """Read object fields as text and keep user metadata separate."""
+    fields = {}
+    metadata = {}
+    with Path(filepath).open(encoding="utf-8") as stream:
+        for line in stream:
+            columns = line.split(maxsplit=2)
+            if len(columns) >= 2 and all(map(is_number, columns[:2])):
+                break
+            line = line.lstrip().removeprefix("#")
+            key, separator, text = line.partition("=")
+            key = key.strip()
+            if not separator or not key:
+                continue
+            # dump() writes the four fields first. Repeated keys belong
+            # to the user's metadata, even when the first value is empty.
+            if (
+                key in ("name", "wavelength", "xtype", "scat_quantity")
+                and key not in fields
+            ):
+                fields[key] = text.strip()
+            else:
+                metadata[key] = _parse_metadata_value(key, text.strip())
+    return fields, metadata
+
+
 class DiffractionObject:
     """Class for storing and manipulating diffraction data.
 
@@ -95,9 +138,9 @@ class DiffractionObject:
 
     def __init__(
         self,
-        xarray,
-        yarray,
-        xtype,
+        xarray=None,
+        yarray=None,
+        xtype=None,
         wavelength=None,
         scat_quantity="",
         name="",
@@ -107,13 +150,14 @@ class DiffractionObject:
 
         Parameters
         ----------
-        xarray : ``ndarray``
+        xarray : ``ndarray``, optional
             The independent variable array containing "q", "tth", or "d" values.
-        yarray : ``ndarray``
+            Omit both arrays to read them later with ``load()``.
+        yarray : ``ndarray``, optional
             The dependent variable array corresponding to intensity values.
-        xtype : str
-            The type of the independent variable in `xarray`. Must be one of
-            {*XQUANTITIES}.
+        xtype : str, optional
+            The type of the independent variable. Required when supplying
+            arrays. Otherwise, ``load()`` can read it from the file header.
         wavelength : float, ``optional``, default is None.
             The wavelength of the incoming beam, specified in angstroms (Å)
         scat_quantity : str, ``optional``, default is an empty string "".
@@ -160,21 +204,30 @@ class DiffractionObject:
     def _input_data(
         self, xarray, yarray, xtype, wavelength, scat_quantity, name, metadata
     ):
-        if xtype not in XQUANTITIES:
+        if xtype is not None and xtype not in XQUANTITIES:
             raise ValueError(_xtype_wmsg(xtype))
-        if len(xarray) != len(yarray):
+        if xarray is None and yarray is None:
+            self._all_arrays = np.empty((0, 4))
+        elif xarray is None or yarray is None or xtype is None:
+            raise TypeError(
+                "The diffraction data are incomplete. Please provide "
+                "'xarray', 'yarray' and 'xtype' together or omit both "
+                "arrays to use load()."
+            )
+        elif len(xarray) != len(yarray):
             raise ValueError(
                 "'xarray' and 'yarray' are different lengths.  They must "
                 "correspond to each other and have the same length. "
                 "Please re-initialize 'DiffractionObject'"
                 "with valid 'xarray' and 'yarray's"
             )
+        else:
+            self._set_arrays(xarray, yarray, xtype, wavelength)
         self.scat_quantity = scat_quantity
         self.wavelength = wavelength
         self.metadata = metadata
         self.name = name
         self._input_xtype = xtype
-        self._set_arrays(xarray, yarray, xtype)
         self._set_min_max_xarray()
 
     def __eq__(self, other):
@@ -463,9 +516,10 @@ class DiffractionObject:
         """
         if xtype is None:
             xtype = self._input_xtype
-        else:
-            if xtype not in XQUANTITIES:
-                raise ValueError(_xtype_wmsg(xtype))
+            if xtype is None:
+                raise ValueError(
+                    "The array is empty. Please load diffraction data first."
+                )
         xarray = self.on_xtype(xtype)[0]
         if len(xarray) == 0:
             raise ValueError(
@@ -475,21 +529,23 @@ class DiffractionObject:
         index = (np.abs(xarray - xvalue)).argmin()
         return index
 
-    def _set_arrays(self, xarray, yarray, xtype):
-        self._all_arrays = np.empty(shape=(len(xarray), 4))
-        self._all_arrays[:, 0] = yarray
+    def _set_arrays(self, xarray, yarray, xtype, wavelength):
+        # Keep the previous data until all axis conversions succeed.
+        arrays = np.empty((len(xarray), 4))
+        arrays[:, 0] = yarray
         if xtype.lower() in QQUANTITIES:
-            self._all_arrays[:, 1] = xarray
-            self._all_arrays[:, 2] = q_to_tth(xarray, self.wavelength)
-            self._all_arrays[:, 3] = q_to_d(xarray)
+            arrays[:, 1] = xarray
+            arrays[:, 2] = q_to_tth(xarray, wavelength)
+            arrays[:, 3] = q_to_d(xarray)
         elif xtype.lower() in ANGLEQUANTITIES:
-            self._all_arrays[:, 2] = xarray
-            self._all_arrays[:, 1] = tth_to_q(xarray, self.wavelength)
-            self._all_arrays[:, 3] = tth_to_d(xarray, self.wavelength)
+            arrays[:, 2] = xarray
+            arrays[:, 1] = tth_to_q(xarray, wavelength)
+            arrays[:, 3] = tth_to_d(xarray, wavelength)
         elif xtype.lower() in DQUANTITIES:
-            self._all_arrays[:, 3] = xarray
-            self._all_arrays[:, 1] = d_to_q(xarray)
-            self._all_arrays[:, 2] = d_to_tth(xarray, self.wavelength)
+            arrays[:, 3] = xarray
+            arrays[:, 1] = d_to_q(xarray)
+            arrays[:, 2] = d_to_tth(xarray, wavelength)
+        self._all_arrays = arrays
 
     def _set_min_max_xarray(self):
         self.qmin = np.nanmin(self._all_arrays[:, 1], initial=np.inf)
@@ -625,14 +681,98 @@ class DiffractionObject:
             The tuple containing two 1D numpy arrays with x and y data for
             the specified xtype.
         """
-        if xtype.lower() in ANGLEQUANTITIES:
+        axis = str(xtype).lower()
+        if axis in ANGLEQUANTITIES:
             return self.on_tth()
-        elif xtype.lower() in QQUANTITIES:
+        elif axis in QQUANTITIES:
             return self.on_q()
-        elif xtype.lower() in DQUANTITIES:
+        elif axis in DQUANTITIES:
             return self.on_d()
         else:
             raise ValueError(_xtype_wmsg(xtype))
+
+    def load(self, filepath):
+        """Load diffraction data and header fields from a text file.
+
+        The first two columns give the independent variable and intensity.
+        The header supplies ``xtype``, ``wavelength``, ``name`` and
+        ``scat_quantity``. Other fields are stored in ``metadata``. Settings
+        and metadata supplied on the object take precedence.
+
+        Parameters
+        ----------
+        filepath : str or ``pathlib.Path``
+            The path to the diffraction data file.
+
+        Returns
+        -------
+        DiffractionObject
+            The same object with the loaded data and metadata.
+
+        Raises
+        ------
+        ValueError
+            If the object already contains data, the axis or data columns
+            are missing or invalid, or a supplied wavelength is invalid.
+
+        Warns
+        -----
+        UserWarning
+            If no wavelength is available for conversion to or from
+            two-theta.
+        """
+        if self.all_arrays.size:
+            raise ValueError(
+                "This DiffractionObject already contains data. Please create "
+                "a new DiffractionObject to load another file."
+            )
+        data = load_data(filepath, minrows=1, usecols=(0, 1), ndmin=2)
+        if not data.size:
+            raise ValueError(
+                "No diffraction data were found. Please provide a file "
+                "with two numeric columns for the axis and intensity."
+            )
+        fields, metadata = _load_header(filepath)
+        package_info = self.metadata.get(
+            "package_info", metadata.get("package_info", {})
+        )
+        if not isinstance(package_info, dict):
+            raise ValueError(
+                "The 'package_info' header is invalid. Please provide a "
+                "dictionary of package names and versions or remove the field."
+            )
+        xtype = self.input_xtype or fields.get("xtype")
+        if not xtype:
+            raise ValueError(
+                "No 'xtype' was specified. Please supply the axis, "
+                "for example DiffractionObject(xtype='q').load(filepath)."
+            )
+        wavelength = self.wavelength
+        if wavelength is None:
+            text = fields.get("wavelength")
+            if text and text != "None":
+                wavelength = float(text) if is_number(text) else text
+        if wavelength is not None and (
+            not isinstance(wavelength, Real)
+            or not np.isfinite(wavelength)
+            or wavelength <= 0
+        ):
+            raise ValueError(
+                "The wavelength must be a positive, finite number. "
+                "Please check the file header or specify a valid wavelength."
+            )
+        self._input_data(
+            data[:, 0],
+            data[:, 1],
+            xtype,
+            wavelength,
+            self.scat_quantity or fields.get("scat_quantity", ""),
+            self.name or fields.get("name", ""),
+            self.metadata,
+        )
+        for key, value in metadata.items():
+            self.metadata.setdefault(key, value)
+        return self
 
     def dump(self, filepath, xtype=None):
         """Dump the xarray and yarray of the diffraction object to a
@@ -693,9 +833,16 @@ class DiffractionObject:
                 f"[DiffractionObject]\n"
                 f"name = {self.name}\n"
                 f"wavelength = {self.wavelength}\n"
+                f"xtype = {xtype}\n"
                 f"scat_quantity = {self.scat_quantity}\n"
             )
             for key, value in self.metadata.items():
+                # Quote strings that would otherwise be read as literals.
+                if (
+                    isinstance(value, str)
+                    and _parse_metadata_value(key, value.strip()) != value
+                ):
+                    value = repr(value)
                 f.write(f"{key} = {value}\n")
             f.write("\n#### start data\n")
             np.savetxt(f, data_to_save, delimiter=" ")

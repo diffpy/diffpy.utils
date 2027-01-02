@@ -36,6 +36,19 @@ def datafile():
 
 
 @pytest.fixture
+def chi_file(datafile):
+    # A subset of CeO2_mean_q.chi from the diffraction objects tutorial.
+    filepath = datafile("ceo2-mean-q.chi")
+    return filepath
+
+
+@pytest.fixture
+def chi_data(chi_file):
+    data = np.loadtxt(chi_file)
+    return data
+
+
+@pytest.fixture
 def do_minimal():
     # Create an instance of DiffractionObject with empty xarray and yarray
     # values, and a non-empty wavelength

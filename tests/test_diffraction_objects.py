@@ -478,6 +478,9 @@ def test_get_array_index(do_args, get_array_index_inputs, expected_index):
 
 
 def test_get_array_index_bad():
+    # No data or default axis before the first load.
+    with pytest.raises(ValueError, match="The array is empty. Please load"):
+        DiffractionObject().get_array_index(1.0)
     # empty array in DiffractionObject
     do = DiffractionObject(
         wavelength=2 * np.pi,
@@ -510,6 +513,445 @@ def test_get_array_index_bad():
         do.get_array_index(xtype=non_existing_xtype, xvalue=30)
 
 
+@pytest.mark.parametrize(
+    "do_init_args, header, expected_settings",
+    [
+        # Test combining settings from the constructor and the file.
+        pytest.param(  # C1: Both settings supplied, expect the original grid
+            {"xtype": "q", "wavelength": 0.1},
+            "",
+            {"same_object": True, "xtype": "q", "wavelength": 0.1},
+            id="tutorial-data",
+        ),
+        pytest.param(  # C2: Only xtype supplied, expect the file wavelength
+            {"xtype": "q"},
+            "wavelength = 0.2\n",
+            {"same_object": True, "xtype": "q", "wavelength": 0.2},
+            id="header-wavelength",
+        ),
+        pytest.param(  # C3: Only wavelength supplied, expect the file axis
+            {"wavelength": 0.1},
+            "xtype = q\n",
+            {"same_object": True, "xtype": "q", "wavelength": 0.1},
+            id="header-xtype",
+        ),
+    ],
+)
+def test_load_chi_file(
+    do_init_args, header, expected_settings, chi_file, chi_data, tmp_path
+):
+    filepath = tmp_path / chi_file.name
+    filepath.write_text(header + chi_file.read_text())
+    expected = {
+        **expected_settings,
+        "data": chi_data.T.tolist(),
+        "qmin": chi_data[:, 0].min(),
+        "qmax": chi_data[:, 0].max(),
+    }
+    pattern = DiffractionObject(**do_init_args)
+    loaded = pattern.load(filepath)
+    actual = {
+        "same_object": loaded is pattern,
+        "xtype": loaded.input_xtype,
+        "wavelength": loaded.wavelength,
+        "data": np.asarray(loaded.on_q()).tolist(),
+        "qmin": loaded.qmin,
+        "qmax": loaded.qmax,
+    }
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "do_init_args, expected_settings",
+    [
+        # Test precedence without duplicating object fields in metadata.
+        pytest.param(  # C1: No overrides, expect all fields from the file
+            {},
+            {
+                "xtype": "tth",
+                "wavelength": 1.54,
+                "name": "file name",
+                "scat_quantity": "neutron",
+                "metadata": {"sample": "CeO2"},
+            },
+            id="file-settings",
+        ),
+        pytest.param(  # C2: Conflicting settings, expect constructor values
+            {
+                "xtype": "q",
+                "wavelength": 0.1,
+                "name": "my name",
+                "scat_quantity": "x-ray",
+            },
+            {
+                "xtype": "q",
+                "wavelength": 0.1,
+                "name": "my name",
+                "scat_quantity": "x-ray",
+                "metadata": {"sample": "CeO2"},
+            },
+            id="constructor-overrides",
+        ),
+        pytest.param(  # C3: Conflicting metadata, expect the user's sample
+            {"metadata": {"sample": "ceria", "run": "007"}},
+            {
+                "xtype": "tth",
+                "wavelength": 1.54,
+                "name": "file name",
+                "scat_quantity": "neutron",
+                "metadata": {"sample": "ceria", "run": "007"},
+            },
+            id="metadata-overrides",
+        ),
+    ],
+)
+def test_load_header(do_init_args, expected_settings, chi_file, tmp_path):
+    filepath = tmp_path / chi_file.name
+    filepath.write_text(
+        "xtype = tth\nwavelength = 1.54\nname = file name\n"
+        "scat_quantity = neutron\nsample = CeO2\n" + chi_file.read_text()
+    )
+    pattern = DiffractionObject(**do_init_args).load(filepath)
+    actual = {
+        "xtype": pattern.input_xtype,
+        "wavelength": pattern.wavelength,
+        "name": pattern.name,
+        "scat_quantity": pattern.scat_quantity,
+        "metadata": pattern.metadata.copy(),
+    }
+    pattern.dump(filepath, xtype=pattern.input_xtype)
+    expected = {**expected_settings, "reloaded": pattern}
+    actual["reloaded"] = DiffractionObject().load(filepath)
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "header, expected_metadata",
+    [
+        # Test NumPy's comment prefix and a short file with a trailing blank.
+        pytest.param(  # C1: Only core fields, expect empty metadata
+            "xtype = q\nwavelength = 0.1",
+            {},
+            id="single-row",
+        ),
+        pytest.param(  # C2: Embedded equals sign, expect the entire value
+            "xtype = q\nwavelength = 0.1\nnote = a=b",
+            {"note": "a=b"},
+            id="embedded-equals",
+        ),
+    ],
+)
+def test_load_commented_header(header, expected_metadata, chi_data, tmp_path):
+    filepath = tmp_path / "single-row.chi"
+    with filepath.open("w") as stream:
+        np.savetxt(stream, chi_data[:1], header=header)
+        stream.write("\n")
+    expected = {"metadata": expected_metadata, "data": chi_data[:1].T.tolist()}
+    pattern = DiffractionObject().load(filepath)
+    actual = {
+        "metadata": pattern.metadata,
+        "data": np.asarray(pattern.on_q()).tolist(),
+    }
+    assert actual == expected
+
+
+invalid_package_info_error_msg = (
+    "The 'package_info' header is invalid. Please provide a "
+    "dictionary of package names and versions or remove the field."
+)
+invalid_wavelength_error_msg = (
+    "The wavelength must be a positive, finite number. "
+    "Please check the file header or specify a valid wavelength."
+)
+
+
+@pytest.mark.parametrize(
+    "header, column_count, expected_error_msg",
+    [
+        # Test invalid headers and missing columns in the diffraction file.
+        pytest.param(  # C1: Unknown axis, expect the allowed xtypes
+            "xtype = invalid\nwavelength = 0.1",
+            2,
+            "I don't know how to handle the xtype, 'invalid'. "
+            f"Please rerun specifying an xtype from {*XQUANTITIES, }",
+            id="invalid-xtype",
+        ),
+        pytest.param(  # C2: Text wavelength, expect a request for a number
+            "xtype = q\nwavelength = unknown",
+            2,
+            invalid_wavelength_error_msg,
+            id="nonnumeric-wavelength",
+        ),
+        pytest.param(  # C3: Negative wavelength, expect a positive value
+            "xtype = q\nwavelength = -0.1",
+            2,
+            invalid_wavelength_error_msg,
+            id="negative-wavelength",
+        ),
+        pytest.param(  # C4: Zero wavelength, expect a positive value
+            "xtype = q\nwavelength = 0",
+            2,
+            invalid_wavelength_error_msg,
+            id="zero-wavelength",
+        ),
+        pytest.param(  # C5: Infinite wavelength, expect a finite value
+            "xtype = q\nwavelength = inf",
+            2,
+            invalid_wavelength_error_msg,
+            id="infinite-wavelength",
+        ),
+        pytest.param(  # C6: List of versions, expect a dictionary
+            "xtype = q\nwavelength = 0.1\npackage_info = ['1.0']",
+            2,
+            invalid_package_info_error_msg,
+            id="wrong-type",
+        ),
+        pytest.param(  # C7: Truncated dictionary, expect a dictionary
+            "xtype = q\nwavelength = 0.1\npackage_info = {",
+            2,
+            invalid_package_info_error_msg,
+            id="incomplete-dictionary",
+        ),
+        pytest.param(  # C8: Only q values, expect a request for intensity
+            "xtype = q\nwavelength = 0.1",
+            1,
+            "No diffraction data were found. Please provide a file "
+            "with two numeric columns for the axis and intensity.",
+            id="missing-intensity",
+        ),
+    ],
+)
+def test_load_invalid_file(
+    header, column_count, expected_error_msg, chi_data, tmp_path
+):
+    filepath = tmp_path / "invalid.chi"
+    np.savetxt(
+        filepath, chi_data[:, :column_count], header=header, comments=""
+    )
+    with pytest.raises(ValueError, match=re.escape(expected_error_msg)):
+        DiffractionObject().load(filepath)
+
+
+@pytest.mark.parametrize(
+    "do_init_args, expected_shape",
+    [
+        # Test that failed conversions leave an empty object unchanged.
+        pytest.param(  # C1: Large q, expect an impossible two-theta
+            {"xtype": "q", "wavelength": 1.54},
+            (0, 4),
+            id="impossible-angle",
+        ),
+        pytest.param(  # C2: Small d, expect an impossible two-theta
+            {"xtype": "d", "wavelength": 1.54},
+            (0, 4),
+            id="impossible-spacing",
+        ),
+    ],
+)
+def test_load_invalid_conversion(
+    do_init_args,
+    expected_shape,
+    chi_file,
+    invalid_q_or_d_or_wavelength_error_msg,
+):
+    pattern = DiffractionObject(**do_init_args)
+    with pytest.raises(
+        ValueError, match=re.escape(invalid_q_or_d_or_wavelength_error_msg)
+    ):
+        pattern.load(chi_file)
+    actual_shape = pattern.all_arrays.shape
+    assert actual_shape == expected_shape
+
+
+missing_settings_error_msg = (
+    "No 'xtype' was specified. Please supply the axis, for example "
+    "DiffractionObject(xtype='q').load(filepath)."
+)
+
+
+@pytest.mark.parametrize(
+    "do_init_args, expected_error_msg",
+    [
+        # Test files with no axis or wavelength in the header.
+        # C1: Both settings missing, expect a request for the axis
+        pytest.param({}, missing_settings_error_msg, id="missing-both"),
+        pytest.param(  # C2: Only wavelength supplied, expect a missing axis
+            {"wavelength": 0.1}, missing_settings_error_msg, id="missing-xtype"
+        ),
+    ],
+)
+def test_load_missing_settings(do_init_args, expected_error_msg, chi_file):
+    with pytest.raises(ValueError, match=re.escape(expected_error_msg)):
+        DiffractionObject(**do_init_args).load(chi_file)
+
+
+@pytest.mark.parametrize(
+    "do_init_args, expected_xtype",
+    [
+        # Test both an absent wavelength and the None written by dump().
+        # C1: Measured q values, expect the same q grid and a warning
+        pytest.param({"xtype": "q"}, "q", id="missing-wavelength-q"),
+        # C2: Calculated d values, expect the same d grid and a warning
+        pytest.param({"xtype": "d"}, "d", id="missing-wavelength-d"),
+    ],
+)
+def test_load_without_wavelength(
+    do_init_args,
+    expected_xtype,
+    chi_file,
+    chi_data,
+    tmp_path,
+    wavelength_warning_msg,
+):
+    filepath = tmp_path / chi_file.name
+    with pytest.warns(UserWarning, match=re.escape(wavelength_warning_msg)):
+        original = DiffractionObject(**do_init_args).load(chi_file)
+    original.dump(filepath, xtype=expected_xtype)
+    with pytest.warns(UserWarning, match=re.escape(wavelength_warning_msg)):
+        loaded = DiffractionObject().load(filepath)
+    expected = (expected_xtype, None, chi_data.T.tolist(), original)
+    actual = (
+        loaded.input_xtype,
+        loaded.wavelength,
+        np.asarray(loaded.on_xtype(expected_xtype)).tolist(),
+        loaded,
+    )
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "second_header, expected_settings",
+    [
+        # Loading a second file must leave the first pattern intact.
+        pytest.param(  # C1: Different axis and sample, expect both unchanged
+            "xtype = tth\nwavelength = 1.54\nname = second\nsample = Ni",
+            ("q", 0.1, "first", {"sample": "CeO2"}),
+            id="different-axis",
+        ),
+        pytest.param(  # C2: Same axis, expect no new metadata field
+            "xtype = q\nwavelength = 0.2\nname = second\nrun = 2",
+            ("q", 0.1, "first", {"sample": "CeO2"}),
+            id="same-axis",
+        ),
+    ],
+)
+def test_load_second_file(
+    second_header, expected_settings, chi_data, tmp_path
+):
+    first = tmp_path / "first.chi"
+    second = tmp_path / "second.chi"
+    np.savetxt(
+        first,
+        chi_data,
+        header="xtype = q\nwavelength = 0.1\nname = first\nsample = CeO2",
+    )
+    np.savetxt(second, chi_data[:2], header=second_header)
+    pattern = DiffractionObject().load(first)
+    expected = (*expected_settings, chi_data.T.tolist())
+    with pytest.raises(
+        ValueError, match="already contains data. Please create"
+    ):
+        pattern.load(second)
+    actual = (
+        pattern.input_xtype,
+        pattern.wavelength,
+        pattern.name,
+        pattern.metadata,
+        np.asarray(pattern.on_q()).tolist(),
+    )
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "dump_args, expected_xtype",
+    [
+        # Test loading the axis written by dump, including converted axes.
+        # C1: Original axis, expect the measured q values
+        pytest.param({"xtype": "q"}, "q", id="original-q"),
+        # C2: Angle axis, expect the converted two-theta values
+        pytest.param({"xtype": "tth"}, "tth", id="converted-angle"),
+        # C3: Spacing axis, expect the converted d values
+        pytest.param({"xtype": "d"}, "d", id="converted-spacing"),
+    ],
+)
+def test_load_dumped_file(dump_args, expected_xtype, chi_data, tmp_path):
+    original = DiffractionObject(
+        *chi_data.T,
+        xtype="q",
+        wavelength=0.1,
+        name="CeO2",
+        scat_quantity="x-ray",
+    )
+    filepath = tmp_path / "exported.chi"
+    original.dump(filepath, **dump_args)
+    expected = {
+        "xtype": expected_xtype,
+        "object": original,
+        "data": pytest.approx(original.all_arrays, rel=1e-7, abs=0),
+    }
+    loaded = DiffractionObject().load(str(filepath))
+    actual = {
+        "xtype": loaded.input_xtype,
+        "object": loaded,
+        "data": loaded.all_arrays,
+    }
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "metadata, expected_metadata",
+    [
+        # Test the types and values of user fields on a round trip.
+        pytest.param(  # C1: Numeric text and equals signs, expect strings
+            {"run": "007", "id": "42", "note": "a=b"},
+            {"run": "007", "id": "42", "note": "a=b"},
+            id="text-values",
+        ),
+        pytest.param(  # C2: Numeric and list values, expect the original types
+            {"temperature": 300, "experimenters": ["Phil", "Sally"]},
+            {"temperature": 300, "experimenters": ["Phil", "Sally"]},
+            id="typed-values",
+        ),
+        pytest.param(  # C3: Keys matching object fields, expect both values
+            {
+                "name": "sample",
+                "scat_quantity": "x-ray",
+                "xtype": "d",
+                "wavelength": 1.54,
+            },
+            {
+                "name": "sample",
+                "scat_quantity": "x-ray",
+                "xtype": "d",
+                "wavelength": 1.54,
+            },
+            id="matching-keys",
+        ),
+    ],
+)
+def test_load_dumped_metadata(metadata, expected_metadata, chi_data, tmp_path):
+    original = DiffractionObject(
+        *chi_data.T,
+        xtype="q",
+        wavelength=0.1,
+        name="0042",
+        scat_quantity="0123",
+        metadata=metadata.copy(),
+    )
+    filepath = tmp_path / "metadata.chi"
+    original.dump(filepath)
+    loaded = DiffractionObject().load(filepath)
+    expected = ("0042", "0123", "q", 0.1, expected_metadata)
+    actual = (
+        loaded.name,
+        loaded.scat_quantity,
+        loaded.input_xtype,
+        loaded.wavelength,
+        {key: loaded.metadata[key] for key in expected_metadata},
+    )
+    assert actual == expected
+
+
 def test_dump(tmp_path, mocker):
     x, y = np.linspace(0, 5, 6), np.linspace(0, 5, 6)
     directory = Path(tmp_path)
@@ -539,6 +981,7 @@ def test_dump(tmp_path, mocker):
         "[DiffractionObject]\n"
         "name = test\n"
         "wavelength = 1.54\n"
+        "xtype = q\n"
         "scat_quantity = x-ray\n"
         "thing1 = 1\n"
         "thing2 = thing2\n"
@@ -727,23 +1170,31 @@ def test_init_valid(
     assert diff == {}
 
 
+incomplete_data_error_msg = re.escape(
+    "The diffraction data are incomplete. Please provide "
+    "'xarray', 'yarray' and 'xtype' together or omit both "
+    "arrays to use load()."
+)
+
+
 @pytest.mark.parametrize(
     "do_init_args, expected_error_msg",
     [
-        # Test expected error messages when 3 required arguments not provided
-        # in DiffractionObject init
-        (  # C1: No arguments provided, expect 3 required positional
-            # arguments error
-            {},
-            (
-                "missing 3 required positional arguments: "
-                "'xarray', 'yarray', and 'xtype'"
-            ),
+        # Test expected error messages for incomplete DiffractionObject inputs
+        pytest.param(  # C1: Only xarray and xtype, expect a TypeError
+            {"xarray": np.array([0.0, 90.0]), "xtype": "q"},
+            incomplete_data_error_msg,
+            id="missing-yarray",
         ),
-        (  # C2: Only xarray and yarray provided, expect 1 required
-            # positional argument error
+        pytest.param(  # C2: Only xarray and yarray, expect a TypeError
             {"xarray": np.array([0.0, 90.0]), "yarray": np.array([0.0, 90.0])},
-            "missing 1 required positional argument: 'xtype'",
+            incomplete_data_error_msg,
+            id="missing-xtype",
+        ),
+        pytest.param(  # C3: Only yarray and xtype, expect a TypeError
+            {"yarray": np.array([0.0, 90.0]), "xtype": "q"},
+            incomplete_data_error_msg,
+            id="missing-xarray",
         ),
     ],
 )

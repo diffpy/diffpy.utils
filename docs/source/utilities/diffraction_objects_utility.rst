@@ -24,6 +24,10 @@ The ``diffpy.utils.diffraction_objects`` module provides a set of powerful funct
 - ``copy()``: This function creates a deep copy of a diffraction object,
   allowing you to preserve the original data while making modifications to a separate copy.
 
+- ``load()``: Read diffraction data and header metadata from a text file into an empty object.
+  Supply ``xtype`` when creating the object if the file omits it.
+  Without a wavelength, conversions to or from two-theta are unavailable.
+
 - ``dump()``: This function saves both diffraction data and all associated information to a file.
   It also automatically tracks the analysis time and software version you used.
 
