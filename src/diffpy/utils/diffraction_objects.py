@@ -3,6 +3,7 @@ import uuid
 from ast import literal_eval
 from copy import deepcopy
 from numbers import Real
+from pathlib import Path
 
 import numpy as np
 
@@ -16,6 +17,7 @@ from diffpy.utils.transforms import (
     tth_to_d,
     tth_to_q,
 )
+from diffpy.utils.validators import is_number
 
 QQUANTITIES = ["q"]
 ANGLEQUANTITIES = ["angle", "tth", "twotheta", "2theta"]
@@ -61,25 +63,42 @@ def _setter_wmsg(attribute):
     )
 
 
+def _parse_metadata_value(key, text):
+    """Restore the timestamp and literal values written by dump()."""
+    try:
+        if key == "creation_time":
+            value = datetime.datetime.fromisoformat(text)
+        else:
+            value = literal_eval(text)
+    except (SyntaxError, TypeError, ValueError):
+        value = text
+    return value
+
+
 def _load_header(filepath):
-    # NumPy prefixes each header line with "# " by default.
-    fields = load_data(filepath, headers=True, usecols=(0, 1))
-    header = {
-        key.removeprefix("#").strip(): value for key, value in fields.items()
-    }
-    if "package_info" in header:
-        # dump() writes the package versions as a dictionary literal.
-        try:
-            versions = literal_eval(header["package_info"])
-        except (SyntaxError, TypeError, ValueError):
-            versions = None
-        if not isinstance(versions, dict):
-            raise ValueError(
-                "The 'package_info' header is invalid. Please provide a "
-                "dictionary of package names and versions or remove the field."
-            )
-        header["package_info"] = versions
-    return header
+    """Read object fields as text and keep user metadata separate."""
+    fields = {}
+    metadata = {}
+    with Path(filepath).open(encoding="utf-8") as stream:
+        for line in stream:
+            columns = line.split(maxsplit=2)
+            if len(columns) >= 2 and all(map(is_number, columns[:2])):
+                break
+            line = line.lstrip().removeprefix("#")
+            key, separator, text = line.partition("=")
+            key = key.strip()
+            if not separator or not key:
+                continue
+            # dump() writes the four fields first. Repeated keys belong
+            # to the user's metadata, even when the first value is empty.
+            if (
+                key in ("name", "wavelength", "xtype", "scat_quantity")
+                and key not in fields
+            ):
+                fields[key] = text.strip()
+            else:
+                metadata[key] = _parse_metadata_value(key, text.strip())
+    return fields, metadata
 
 
 class DiffractionObject:
@@ -497,9 +516,10 @@ class DiffractionObject:
         """
         if xtype is None:
             xtype = self._input_xtype
-        else:
-            if xtype not in XQUANTITIES:
-                raise ValueError(_xtype_wmsg(xtype))
+            if xtype is None:
+                raise ValueError(
+                    "The array is empty. Please load diffraction data first."
+                )
         xarray = self.on_xtype(xtype)[0]
         if len(xarray) == 0:
             raise ValueError(
@@ -661,11 +681,12 @@ class DiffractionObject:
             The tuple containing two 1D numpy arrays with x and y data for
             the specified xtype.
         """
-        if xtype.lower() in ANGLEQUANTITIES:
+        axis = str(xtype).lower()
+        if axis in ANGLEQUANTITIES:
             return self.on_tth()
-        elif xtype.lower() in QQUANTITIES:
+        elif axis in QQUANTITIES:
             return self.on_q()
-        elif xtype.lower() in DQUANTITIES:
+        elif axis in DQUANTITIES:
             return self.on_d()
         else:
             raise ValueError(_xtype_wmsg(xtype))
@@ -674,9 +695,9 @@ class DiffractionObject:
         """Load diffraction data and header fields from a text file.
 
         The first two columns give the independent variable and intensity.
-        Values set on the object take precedence over the file's ``xtype``,
-        ``wavelength``, ``name`` and ``scat_quantity``. All ``key = value``
-        header fields are stored in ``metadata``.
+        The header supplies ``xtype``, ``wavelength``, ``name`` and
+        ``scat_quantity``. Other fields are stored in ``metadata``. Settings
+        and metadata supplied on the object take precedence.
 
         Parameters
         ----------
@@ -691,40 +712,66 @@ class DiffractionObject:
         Raises
         ------
         ValueError
-            If the axis, wavelength or data columns are missing or invalid.
+            If the object already contains data, the axis or data columns
+            are missing or invalid, or a supplied wavelength is invalid.
+
+        Warns
+        -----
+        UserWarning
+            If no wavelength is available for conversion to or from
+            two-theta.
         """
-        header = _load_header(filepath)
-        xtype = self.input_xtype or header.get("xtype")
-        wavelength = self.wavelength
-        if wavelength is None:
-            wavelength = header.get("wavelength")
-        if (
-            xtype is None
-            or not isinstance(wavelength, Real)
-            or not np.isfinite(wavelength)
-            or wavelength <= 0
-        ):
+        if self.all_arrays.size:
             raise ValueError(
-                "Loading requires an 'xtype' and a positive 'wavelength'. "
-                "Please supply the missing or invalid values, for example "
-                "DiffractionObject(xtype='q', wavelength=0.1).load(filepath)."
+                "This DiffractionObject already contains data. Please create "
+                "a new DiffractionObject to load another file."
             )
-        data = load_data(filepath, usecols=(0, 1), ndmin=2)
+        data = load_data(filepath, minrows=1, usecols=(0, 1), ndmin=2)
         if not data.size:
             raise ValueError(
                 "No diffraction data were found. Please provide a file "
                 "with two numeric columns for the axis and intensity."
+            )
+        fields, metadata = _load_header(filepath)
+        package_info = self.metadata.get(
+            "package_info", metadata.get("package_info", {})
+        )
+        if not isinstance(package_info, dict):
+            raise ValueError(
+                "The 'package_info' header is invalid. Please provide a "
+                "dictionary of package names and versions or remove the field."
+            )
+        xtype = self.input_xtype or fields.get("xtype")
+        if not xtype:
+            raise ValueError(
+                "No 'xtype' was specified. Please supply the axis, "
+                "for example DiffractionObject(xtype='q').load(filepath)."
+            )
+        wavelength = self.wavelength
+        if wavelength is None:
+            text = fields.get("wavelength")
+            if text and text != "None":
+                wavelength = float(text) if is_number(text) else text
+        if wavelength is not None and (
+            not isinstance(wavelength, Real)
+            or not np.isfinite(wavelength)
+            or wavelength <= 0
+        ):
+            raise ValueError(
+                "The wavelength must be a positive, finite number. "
+                "Please check the file header or specify a valid wavelength."
             )
         self._input_data(
             data[:, 0],
             data[:, 1],
             xtype,
             wavelength,
-            self.scat_quantity or header.get("scat_quantity", ""),
-            self.name or header.get("name", ""),
+            self.scat_quantity or fields.get("scat_quantity", ""),
+            self.name or fields.get("name", ""),
             self.metadata,
         )
-        self.metadata.update(header)
+        for key, value in metadata.items():
+            self.metadata.setdefault(key, value)
         return self
 
     def dump(self, filepath, xtype=None):
@@ -790,8 +837,13 @@ class DiffractionObject:
                 f"scat_quantity = {self.scat_quantity}\n"
             )
             for key, value in self.metadata.items():
-                if key not in ("name", "wavelength", "xtype", "scat_quantity"):
-                    f.write(f"{key} = {value}\n")
+                # Quote strings that would otherwise be read as literals.
+                if (
+                    isinstance(value, str)
+                    and _parse_metadata_value(key, value.strip()) != value
+                ):
+                    value = repr(value)
+                f.write(f"{key} = {value}\n")
             f.write("\n#### start data\n")
             np.savetxt(f, data_to_save, delimiter=" ")
 

@@ -36,10 +36,9 @@ def datafile():
 
 
 @pytest.fixture
-def chi_file():
-    root = Path(__file__).parents[1]
-    examples = root / "docs" / "source" / "examples"
-    filepath = examples / "example_data" / "CeO2_mean_q.chi"
+def chi_file(datafile):
+    # A subset of CeO2_mean_q.chi from the diffraction objects tutorial.
+    filepath = datafile("ceo2-mean-q.chi")
     return filepath
 
 

@@ -84,13 +84,12 @@ file. Similarly, `xmeas` corresponds to the first column in the `CeO2_mean_q.chi
 the same file.
 
 ``load()`` reads these columns directly.
-Neither file specifies ``xtype`` or ``wavelength``, so supply both when creating each object.
+Neither file specifies ``xtype``, so supply it when creating each object.
+The calculated pattern has no wavelength. You will see a warning, but you can still convert d-spacing to Q.
 
 .. code-block:: python
 
-    calculated = DiffractionObject(xtype="d", wavelength=0.1).load(
-        "CeO2_dspacing.xy"
-    )
+    calculated = DiffractionObject(xtype="d").load("CeO2_dspacing.xy")
     measured = DiffractionObject(xtype="q", wavelength=0.1).load(
         "CeO2_mean_q.chi"
     )
@@ -230,9 +229,11 @@ You can choose which of the data axes (``q``, ``tth``, or ``d``) to export, with
     restored = DiffractionObject().load(file)
     print(restored.input_xtype, restored.wavelength)  # q 1.54
 
-``load()`` stores the parsed ``key = value`` header fields in ``restored.metadata``.
-Values you specify on the object take precedence over the header.
-If either ``xtype`` or ``wavelength`` is missing from both, ``load()`` raises a ``ValueError``.
+``load()`` reads ``xtype``, ``wavelength``, ``name``, and ``scat_quantity`` into the object
+and stores the other header fields in ``restored.metadata``.
+Settings and metadata you supply take precedence over the header.
+If ``xtype`` is missing, ``load()`` raises a ``ValueError``. A missing wavelength triggers a warning.
+Create a new ``DiffractionObject`` for each file. Calling ``load()`` on an object that already contains data raises a ``ValueError``.
 
 If the ``xtype`` is not one of the allowed values, ``dump`` raises a ``ValueError``
 that lists the allowed values, and no file is written.

@@ -1,10 +1,11 @@
 **Added:**
 
-* Added ``DiffractionObject.load()`` to read diffraction data and header metadata from text files. ``DiffractionObject.dump()`` now records the exported ``xtype`` so saved files can be loaded on the correct axis.
+* Added ``DiffractionObject.load()`` to read diffraction data and header metadata from text files.
 
 **Changed:**
 
-* <news item>
+* Made ``xarray``, ``yarray``, and ``xtype`` optional when creating an empty ``DiffractionObject`` for loading data.
+* Changed ``DiffractionObject.dump()`` to record the exported ``xtype`` and preserve text metadata when reloading a file.
 
 **Deprecated:**
 
