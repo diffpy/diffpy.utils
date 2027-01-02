@@ -72,12 +72,19 @@ i.e.,
     data_on_d = my_do.on_xtype("d")
     plt.plot(data_on_d[0], data_on_d[1])
 
-To compare a calculated pattern on a d-spacing grid with a measurement on a Q grid,
-download :download:`CeO2_dspacing.xy <example_data/CeO2_dspacing.xy>` and
-:download:`CeO2_mean_q.chi <example_data/CeO2_mean_q.chi>` to your working directory.
-The ``load()`` method reads the first two columns as the independent variable and intensity.
+This makes it very easy to compare a diffraction pattern that was measured or calculated
+on one ``xtype`` with one that was measured or calculated on another.  E.g., suppose that you
+have a calculated powder pattern from a CIF file that was calculated on a d-spacing grid using
+some software package, which you could find in the example data folder called :download:`CeO2_dspacing.xy <example_data/CeO2_dspacing.xy>` and
+you want to know if a diffraction pattern you have measured on a Q-grid, where the example data is also
+in the example data folder called :download:`CeO2_mean_q.chi <example_data/CeO2_mean_q.chi>`, is the same material.
+You could simply load them both as diffraction objects and plot them together on the same grid.
+Here the `xcalc` is the first column in the `CeO2_dspacing.xy` and `ycalc` is the second column in the same
+file. Similarly, `xmeas` corresponds to the first column in the `CeO2_mean_q.chi` and `ymeas` is the second column in
+the same file.
+
+``load()`` reads these columns directly.
 Neither file specifies ``xtype`` or ``wavelength``, so supply both when creating each object.
-For this example, use a wavelength of 0.1 Å.
 
 .. code-block:: python
 
