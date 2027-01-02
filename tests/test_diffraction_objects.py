@@ -855,23 +855,36 @@ def test_init_valid(
     assert diff == {}
 
 
+incomplete_data_error_msg = re.escape(
+    "The diffraction data are incomplete. Please provide "
+    "'xarray', 'yarray' and 'xtype' together or omit both "
+    "arrays to use load()."
+)
+
+
 @pytest.mark.parametrize(
-    "missing_argument",
+    "do_init_args, expected_error_msg",
     [
-        # Test that direct construction still requires both arrays and an axis.
-        # C1: Both arrays without an axis, expect a TypeError
-        pytest.param("xtype", id="missing-xtype"),
-        # C2: Only intensities, expect a TypeError
-        pytest.param("xarray", id="missing-xarray"),
-        # C3: Only q values, expect a TypeError
-        pytest.param("yarray", id="missing-yarray"),
+        # Test expected error messages for incomplete DiffractionObject inputs
+        (  # C1: Only xarray and xtype provided, expect a TypeError
+            {"xarray": np.array([0.0, 90.0]), "xtype": "q"},
+            incomplete_data_error_msg,
+        ),
+        (  # C2: Only xarray and yarray provided, expect a TypeError
+            {"xarray": np.array([0.0, 90.0]), "yarray": np.array([0.0, 90.0])},
+            incomplete_data_error_msg,
+        ),
+        (  # C3: Only yarray and xtype provided, expect a TypeError
+            {"yarray": np.array([0.0, 90.0]), "xtype": "q"},
+            incomplete_data_error_msg,
+        ),
     ],
 )
-def test_init_invalid_args(chi_data, missing_argument):
-    xarray, yarray = chi_data.T
-    do_init_args = {"xarray": xarray, "yarray": yarray, "xtype": "q"}
-    del do_init_args[missing_argument]
-    with pytest.raises(TypeError, match=missing_argument):
+def test_init_invalid_args(
+    do_init_args,
+    expected_error_msg,
+):
+    with pytest.raises(TypeError, match=expected_error_msg):
         DiffractionObject(**do_init_args)
 
 
