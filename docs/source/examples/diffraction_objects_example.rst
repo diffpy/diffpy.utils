@@ -8,7 +8,7 @@ Diffraction Objects Example
 This example will demonstrate how to use the functions in the ``diffpy.utils.diffraction_objects`` module
 to create a ``DiffractionObject`` instance and analyze your diffraction data using relevant functions.
 
-To create a ``DiffractionObject``, you need to specify the type of the independent variable
+To create a ``DiffractionObject`` from arrays, you need to specify the type of the independent variable
 (referred to as ``xtype``, e.g., one of ``q``, ``tth``, or ``d``),
 the ``xarray`` of the ``x`` values, and a ``yarray`` of the corresponding intensity values.
 It is strongly encouraged to specify the ``wavelength`` in order to access
@@ -72,22 +72,27 @@ i.e.,
     data_on_d = my_do.on_xtype("d")
     plt.plot(data_on_d[0], data_on_d[1])
 
-This makes it very easy to compare a diffraction pattern that was measured or calculated
-on one ``xtype`` with one that was measured or calculated on another.  E.g., suppose that you
-have a calculated powder pattern from a CIF file that was calculated on a d-spacing grid using
-some software package, which you could find in the example data folder called `CeO2_dspacing.xy` and
-you want to know if a diffraction pattern you have measured on a Q-grid, where the example data is also
-in the example data folder called `CeO2_mean_q.chi`, is the same material.
-You could simply load them both as diffraction objects and plot them together on the same grid.
-Here the `xcalc` is the first column in the `CeO2_dspacing.xy` and `ycalc` is the second column in the same
-file. Similarly, `xmeas` corresponds to the first column in the `CeO2_mean_q.chi` and `ymeas` is the second column in
-the same file.
+To compare a calculated pattern on a d-spacing grid with a measurement on a Q grid,
+download :download:`CeO2_dspacing.xy <example_data/CeO2_dspacing.xy>` and
+:download:`CeO2_mean_q.chi <example_data/CeO2_mean_q.chi>` to your working directory.
+The ``load()`` method reads the first two columns as the independent variable and intensity.
+Neither file specifies ``xtype`` or ``wavelength``, so supply both when creating each object.
+For this example, use a wavelength of 0.1 Å.
 
 .. code-block:: python
 
-    calculated = DiffractionObject(xcalc, ycalc, "d")
-    measured = DiffractionObject(xmeas,
-    ymeas, "q", wavelength=0.1)
+    calculated = DiffractionObject(xtype="d", wavelength=0.1).load(
+        "CeO2_dspacing.xy"
+    )
+    measured = DiffractionObject(xtype="q", wavelength=0.1).load(
+        "CeO2_mean_q.chi"
+    )
+    print(measured.input_xtype, measured.on_q()[0].size)  # q 3000
+
+Both patterns can now be plotted against Q.
+
+.. code-block:: python
+
     plt.plot(calculated.on_q()[0], calculated.on_q()[1])
     plt.plot(measured.on_q()[0], measured.on_q()[1])
     plt.show()
@@ -206,17 +211,21 @@ you can find its closest index for ``q=0.25`` by typing either of the following:
     index = do.get_array_index(xvalue=0.25) # no xtype passed, defaults to do._input_xtype, or in this example, q
     index = do.get_array_index(xvalue=0.25, xtype="q") # explicitly choose an xtype to specify a value
 
-5. The ``dump`` function saves the diffraction data and relevant information to an xy format file with headers
-(widely used chi format used, for example, by Fit2D and diffpy.  These files can be read by ``LoadData()``
-in ``diffpy.utils.parsers``).
+5. The ``dump()`` method saves the diffraction data and metadata to a two-column text file.
+The header records the exported ``xtype`` and the wavelength, so you can reload the file directly.
 
 You can choose which of the data axes (``q``, ``tth``, or ``d``) to export, with ``q`` as the default.
 
 .. code-block:: python
 
-    # Assume you have created a Diffraction Object do
     file = "diffraction_data.chi"
-    do.dump(file, xtype="q")
+    my_do.dump(file, xtype="q")
+    restored = DiffractionObject().load(file)
+    print(restored.input_xtype, restored.wavelength)  # q 1.54
+
+``load()`` stores the parsed ``key = value`` header fields in ``restored.metadata``.
+Values you specify on the object take precedence over the header.
+If either ``xtype`` or ``wavelength`` is missing from both, ``load()`` raises a ``ValueError``.
 
 If the ``xtype`` is not one of the allowed values, ``dump`` raises a ``ValueError``
 that lists the allowed values, and no file is written.

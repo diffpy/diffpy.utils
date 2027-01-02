@@ -36,6 +36,22 @@ def datafile():
 
 
 @pytest.fixture
+def chi_file():
+    root = Path(__file__).parents[1]
+    examples = root / "docs" / "source" / "examples"
+    filepath = examples / "example_data" / "CeO2_mean_q.chi"
+    if not filepath.is_file() and (root / "PKG-INFO").is_file():
+        pytest.skip("The source distribution omits the example data.")
+    return filepath
+
+
+@pytest.fixture
+def chi_data(chi_file):
+    data = np.loadtxt(chi_file)
+    return data
+
+
+@pytest.fixture
 def do_minimal():
     # Create an instance of DiffractionObject with empty xarray and yarray
     # values, and a non-empty wavelength

@@ -1,9 +1,12 @@
 import datetime
 import uuid
+from ast import literal_eval
 from copy import deepcopy
+from numbers import Real
 
 import numpy as np
 
+from diffpy.utils.parsers import load_data
 from diffpy.utils.tools import get_package_info
 from diffpy.utils.transforms import (
     d_to_q,
@@ -58,6 +61,27 @@ def _setter_wmsg(attribute):
     )
 
 
+def _load_header(filepath):
+    # NumPy prefixes each header line with "# " by default.
+    fields = load_data(filepath, headers=True, usecols=(0, 1))
+    header = {
+        key.removeprefix("#").strip(): value for key, value in fields.items()
+    }
+    if "package_info" in header:
+        # dump() writes the package versions as a dictionary literal.
+        try:
+            versions = literal_eval(header["package_info"])
+        except (SyntaxError, TypeError, ValueError):
+            versions = None
+        if not isinstance(versions, dict):
+            raise ValueError(
+                "The 'package_info' header is invalid. Please provide a "
+                "dictionary of package names and versions or remove the field."
+            )
+        header["package_info"] = versions
+    return header
+
+
 class DiffractionObject:
     """Class for storing and manipulating diffraction data.
 
@@ -95,9 +119,9 @@ class DiffractionObject:
 
     def __init__(
         self,
-        xarray,
-        yarray,
-        xtype,
+        xarray=None,
+        yarray=None,
+        xtype=None,
         wavelength=None,
         scat_quantity="",
         name="",
@@ -107,13 +131,14 @@ class DiffractionObject:
 
         Parameters
         ----------
-        xarray : ``ndarray``
+        xarray : ``ndarray``, optional
             The independent variable array containing "q", "tth", or "d" values.
-        yarray : ``ndarray``
+            Omit both arrays to read them later with ``load()``.
+        yarray : ``ndarray``, optional
             The dependent variable array corresponding to intensity values.
-        xtype : str
-            The type of the independent variable in `xarray`. Must be one of
-            {*XQUANTITIES}.
+        xtype : str, optional
+            The type of the independent variable. Required when supplying
+            arrays. Otherwise, ``load()`` can read it from the file header.
         wavelength : float, ``optional``, default is None.
             The wavelength of the incoming beam, specified in angstroms (Å)
         scat_quantity : str, ``optional``, default is an empty string "".
@@ -160,21 +185,30 @@ class DiffractionObject:
     def _input_data(
         self, xarray, yarray, xtype, wavelength, scat_quantity, name, metadata
     ):
-        if xtype not in XQUANTITIES:
+        if xtype is not None and xtype not in XQUANTITIES:
             raise ValueError(_xtype_wmsg(xtype))
-        if len(xarray) != len(yarray):
+        if xarray is None and yarray is None:
+            self._all_arrays = np.empty((0, 4))
+        elif xarray is None or yarray is None or xtype is None:
+            raise TypeError(
+                "The diffraction data are incomplete. Please provide "
+                "'xarray', 'yarray' and 'xtype' together or omit both "
+                "arrays to use load()."
+            )
+        elif len(xarray) != len(yarray):
             raise ValueError(
                 "'xarray' and 'yarray' are different lengths.  They must "
                 "correspond to each other and have the same length. "
                 "Please re-initialize 'DiffractionObject'"
                 "with valid 'xarray' and 'yarray's"
             )
+        else:
+            self._set_arrays(xarray, yarray, xtype, wavelength)
         self.scat_quantity = scat_quantity
         self.wavelength = wavelength
         self.metadata = metadata
         self.name = name
         self._input_xtype = xtype
-        self._set_arrays(xarray, yarray, xtype)
         self._set_min_max_xarray()
 
     def __eq__(self, other):
@@ -475,21 +509,23 @@ class DiffractionObject:
         index = (np.abs(xarray - xvalue)).argmin()
         return index
 
-    def _set_arrays(self, xarray, yarray, xtype):
-        self._all_arrays = np.empty(shape=(len(xarray), 4))
-        self._all_arrays[:, 0] = yarray
+    def _set_arrays(self, xarray, yarray, xtype, wavelength):
+        # Keep the previous data until all axis conversions succeed.
+        arrays = np.empty((len(xarray), 4))
+        arrays[:, 0] = yarray
         if xtype.lower() in QQUANTITIES:
-            self._all_arrays[:, 1] = xarray
-            self._all_arrays[:, 2] = q_to_tth(xarray, self.wavelength)
-            self._all_arrays[:, 3] = q_to_d(xarray)
+            arrays[:, 1] = xarray
+            arrays[:, 2] = q_to_tth(xarray, wavelength)
+            arrays[:, 3] = q_to_d(xarray)
         elif xtype.lower() in ANGLEQUANTITIES:
-            self._all_arrays[:, 2] = xarray
-            self._all_arrays[:, 1] = tth_to_q(xarray, self.wavelength)
-            self._all_arrays[:, 3] = tth_to_d(xarray, self.wavelength)
+            arrays[:, 2] = xarray
+            arrays[:, 1] = tth_to_q(xarray, wavelength)
+            arrays[:, 3] = tth_to_d(xarray, wavelength)
         elif xtype.lower() in DQUANTITIES:
-            self._all_arrays[:, 3] = xarray
-            self._all_arrays[:, 1] = d_to_q(xarray)
-            self._all_arrays[:, 2] = d_to_tth(xarray, self.wavelength)
+            arrays[:, 3] = xarray
+            arrays[:, 1] = d_to_q(xarray)
+            arrays[:, 2] = d_to_tth(xarray, wavelength)
+        self._all_arrays = arrays
 
     def _set_min_max_xarray(self):
         self.qmin = np.nanmin(self._all_arrays[:, 1], initial=np.inf)
@@ -634,6 +670,63 @@ class DiffractionObject:
         else:
             raise ValueError(_xtype_wmsg(xtype))
 
+    def load(self, filepath):
+        """Load diffraction data and header fields from a text file.
+
+        The first two columns give the independent variable and intensity.
+        Values set on the object take precedence over the file's ``xtype``,
+        ``wavelength``, ``name`` and ``scat_quantity``. All ``key = value``
+        header fields are stored in ``metadata``.
+
+        Parameters
+        ----------
+        filepath : str or ``pathlib.Path``
+            The path to the diffraction data file.
+
+        Returns
+        -------
+        DiffractionObject
+            The same object with the loaded data and metadata.
+
+        Raises
+        ------
+        ValueError
+            If the axis, wavelength or data columns are missing or invalid.
+        """
+        header = _load_header(filepath)
+        xtype = self.input_xtype or header.get("xtype")
+        wavelength = self.wavelength
+        if wavelength is None:
+            wavelength = header.get("wavelength")
+        if (
+            xtype is None
+            or not isinstance(wavelength, Real)
+            or not np.isfinite(wavelength)
+            or wavelength <= 0
+        ):
+            raise ValueError(
+                "Loading requires an 'xtype' and a positive 'wavelength'. "
+                "Please supply the missing or invalid values, for example "
+                "DiffractionObject(xtype='q', wavelength=0.1).load(filepath)."
+            )
+        data = load_data(filepath, usecols=(0, 1), ndmin=2)
+        if not data.size:
+            raise ValueError(
+                "No diffraction data were found. Please provide a file "
+                "with two numeric columns for the axis and intensity."
+            )
+        self._input_data(
+            data[:, 0],
+            data[:, 1],
+            xtype,
+            wavelength,
+            self.scat_quantity or header.get("scat_quantity", ""),
+            self.name or header.get("name", ""),
+            self.metadata,
+        )
+        self.metadata.update(header)
+        return self
+
     def dump(self, filepath, xtype=None):
         """Dump the xarray and yarray of the diffraction object to a
         two-column file, with the associated information included in the
@@ -693,10 +786,12 @@ class DiffractionObject:
                 f"[DiffractionObject]\n"
                 f"name = {self.name}\n"
                 f"wavelength = {self.wavelength}\n"
+                f"xtype = {xtype}\n"
                 f"scat_quantity = {self.scat_quantity}\n"
             )
             for key, value in self.metadata.items():
-                f.write(f"{key} = {value}\n")
+                if key not in ("name", "wavelength", "xtype", "scat_quantity"):
+                    f.write(f"{key} = {value}\n")
             f.write("\n#### start data\n")
             np.savetxt(f, data_to_save, delimiter=" ")
 
