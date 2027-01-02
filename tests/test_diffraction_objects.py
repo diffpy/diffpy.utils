@@ -966,7 +966,7 @@ def test_init_valid(
     assert diff == {}
 
 
-incomplete_data_error_msg = (
+incomplete_data_error_msg = re.escape(
     "The diffraction data are incomplete. Please provide "
     "'xarray', 'yarray' and 'xtype' together or omit both "
     "arrays to use load()."
@@ -974,7 +974,7 @@ incomplete_data_error_msg = (
 
 
 @pytest.mark.parametrize(
-    "do_init_args, expected",
+    "do_init_args, expected_error_msg",
     [
         # Test expected error messages for incomplete DiffractionObject inputs
         (  # C1: Only xarray and xtype provided, expect a TypeError
@@ -990,13 +990,13 @@ incomplete_data_error_msg = (
             incomplete_data_error_msg,
         ),
     ],
-    ids=["missing-yarray", "missing-xtype", "missing-xarray"],
 )
-def test_init_invalid_args(do_init_args, expected):
-    with pytest.raises(TypeError) as error:
+def test_init_invalid_args(
+    do_init_args,
+    expected_error_msg,
+):
+    with pytest.raises(TypeError, match=expected_error_msg):
         DiffractionObject(**do_init_args)
-    actual = str(error.value)
-    assert actual == expected
 
 
 def test_all_array_getter(do_minimal_tth):
